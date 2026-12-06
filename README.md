@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CloudMeter
 
-## Getting Started
+Beslutsstöd för molnsådd över Afrikas horn: karta över seedbarhet och regn, uppdragsförslag med
+slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområde.
 
-First, run the development server:
+- **Webb:** Next.js 15 (App Router) + TypeScript + Tailwind, MapLibre-karta, Supabase (auth + databas), Gemini för AI-förklaringar.
+- **Workers:** Python som körs i GitHub Actions (ingen egen server). Hämtar prognos från Open-Meteo och regn från CHIRPS och skriver till Supabase.
+- **Rutnät:** 231 celler à 0,5° (~55 km) över Somalia inkl. Somaliland, från Natural Earth.
 
+## Kom igång (allt via webben)
+
+### 1. Supabase
+1. Skapa ett projekt på supabase.com.
+2. SQL Editor → kör `supabase/migrations/0001_init.sql`, sedan `0002_seed_grid.sql`.
+3. Authentication → URL Configuration: sätt **Site URL** till din Vercel-adress och lägg till `https://<din-app>.vercel.app/auth/callback` under Redirect URLs.
+4. Project Settings → API: kopiera URL, publishable key (anon) och service role key.
+
+### 2. Vercel
+Importera repot och lägg till miljövariablerna:
+
+| Variabel | Värde |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase-URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable/anon key |
+| `GEMINI_API_KEY` | från Google AI Studio |
+| `GEMINI_MODEL` | valfri, standard `gemini-2.5-flash` |
+
+### 3. GitHub Actions (datainsamling)
+Settings → Secrets and variables → Actions → lägg till `SUPABASE_URL` och `SUPABASE_SERVICE_ROLE_KEY`
+(och `OPEN_METEO_API_KEY` vid kommersiell drift).
+
+Kör sedan workflowet **Datainsamling** manuellt (Actions → Datainsamling → Run workflow):
+
+1. `forecast` – prognos, seedbarhetspoäng och uppdragsförslag. Körs sedan automatiskt var 6:e timme.
+2. `chirps-daily` med args `--days 40` – fyller kartans regnlager. Körs sedan dagligen.
+3. `chirps-monthly` med args `--start 1991-01 --end 2026-11` – historik för utvärderingens baslinje
+   (~430 filer, tar en stund). Körs sedan månadsvis.
+
+## Så fungerar det
+
+**Seedbarhetspoäng (0–100)** – `workers/cloudmeter_workers/seedability.py`. Väger luftfuktighet (850–700 hPa),
+konvektiv energi (CAPE), molnighet och vind, och sänker poängen utanför Gu (apr–jun) och Deyr (okt–dec).
+Under 20 % moln blir poängen max 10. Vikterna är startvärden som ska kalibreras mot utfallet.
+
+**Uppdrag** – bästa tillfället per cell och dygn med poäng ≥ 60 föreslås. 30 % slumpas direkt till
+*kontroll* och seedas inte. Slumpningen sker innan någon ser förslaget och kan inte ändras i appen
+(skyddas även av RLS). Det är det som gör utvärderingen trovärdig.
+
+**Utvärdering** – dubbelkvot: `(mål/kontroll i år) / (mål/kontroll under baslinjen)`. Sidan visar även
+den naturliga variationen och hur ofta bonusgränsen hade nåtts helt utan seedning.
+
+## Datakällor och villkor
+- **CHIRPS** (UCSB Climate Hazards Center) – fri data. URL-mallarna ligger i `workers/cloudmeter_workers/config.py`
+  och kan ändras med miljövariabler om CHC flyttar filerna (t.ex. till CHIRPS v3).
+- **Open-Meteo** – gratis för icke-kommersiell användning. Vid betald drift: skaffa API-nyckel och sätt
+  `OPEN_METEO_URL=https://customer-api.open-meteo.com/v1/forecast`.
+- **Natural Earth** – landsgränser, public domain.
+- **Kartbakgrund** – © OpenStreetMap-bidragsgivare © CARTO.
+
+## Utveckling
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install && npm run dev                  # webben
+cd workers && pip install -r requirements.txt && python -m pytest -q
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

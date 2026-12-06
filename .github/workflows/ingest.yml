@@ -1,0 +1,57 @@
+name: Datainsamling
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # prognos + seedbarhet var 6:e timme
+    - cron: "43 7 * * *"     # CHIRPS dagligt regn en gång per dygn
+    - cron: "29 9 22 * *"    # CHIRPS månadsdata den 22:a varje månad
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Jobb att köra"
+        required: true
+        default: forecast
+        type: choice
+        options: [forecast, chirps-daily, chirps-monthly]
+      args:
+        description: "Extra argument, t.ex. --start 1991-01 --end 2026-11"
+        required: false
+        default: ""
+
+concurrency:
+  group: ingest-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: workers
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: workers/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Välj jobb
+        id: pick
+        run: |
+          case "${{ github.event.schedule }}" in
+            "17 */6 * * *") echo "job=forecast" >> "$GITHUB_OUTPUT" ;;
+            "43 7 * * *")   echo "job=chirps-daily" >> "$GITHUB_OUTPUT" ;;
+            "29 9 22 * *")  echo "job=chirps-monthly" >> "$GITHUB_OUTPUT" ;;
+            *)              echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Kör
+        env:
+          JOB: ${{ steps.pick.outputs.job }}
+          ARGS: ${{ inputs.args }}
+        run: python -m cloudmeter_workers "$JOB" $ARGS

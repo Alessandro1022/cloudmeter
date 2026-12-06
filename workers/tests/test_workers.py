@@ -1,0 +1,110 @@
+import gzip
+import io
+import random
+
+import numpy as np
+import rasterio
+from rasterio.transform import from_origin
+
+from cloudmeter_workers import chirps, config, forecast, seedability
+from cloudmeter_workers.config import Cell
+
+
+def make_tif(value_fn, nodata=-9999.0) -> bytes:
+    """Konstgjord CHIRPS-liknande raster: 0,05° över 40–52°Ö, -2–12°N."""
+    res = 0.05
+    width, height = int(12 / res), int(14 / res)
+    transform = from_origin(40.0, 12.0, res, res)
+    rows, cols = np.mgrid[0:height, 0:width]
+    lon = 40.0 + (cols + 0.5) * res
+    lat = 12.0 - (rows + 0.5) * res
+    data = value_fn(lat, lon).astype("float32")
+    buf = io.BytesIO()
+    with rasterio.open(
+        buf, "w", driver="GTiff", width=width, height=height, count=1, dtype="float32",
+        crs="EPSG:4326", transform=transform, nodata=nodata,
+    ) as ds:
+        ds.write(data, 1)
+    return buf.getvalue()
+
+
+def test_grid_loads():
+    cells = config.load_grid()
+    assert len(cells) > 200
+    assert all(-2 < c.lat < 12.5 and 40.5 < c.lon < 52 for c in cells)
+
+
+def test_cell_means_constant_and_nodata():
+    tif = make_tif(lambda lat, lon: np.where(lon < 45, 10.0, -9999.0))
+    cells = [Cell(1, 5.25, 43.25, 0.5), Cell(2, 5.25, 47.25, 0.5)]
+    means = chirps.cell_means(tif, cells)
+    assert means == {1: 10.0}  # cell 2 bara nodata → utelämnad
+
+
+def test_cell_means_gradient():
+    tif = make_tif(lambda lat, lon: lat * 2)
+    means = chirps.cell_means(tif, [Cell(1, 5.25, 45.25, 0.5)])
+    assert abs(means[1] - 10.5) < 0.01
+
+
+def test_download_gz(monkeypatch):
+    raw = make_tif(lambda lat, lon: lat * 0 + 1)
+
+    class Resp:
+        status_code = 200
+        content = gzip.compress(raw)
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(chirps.requests, "get", lambda url, timeout: Resp())
+    assert chirps.download_tif("x.tif.gz") == raw
+
+
+def test_parse_open_meteo():
+    cells = [Cell(1, 2.0, 45.0, 0.5), Cell(2, 3.0, 46.0, 0.5)]
+    hourly = {"time": ["2026-11-01T00:00", "2026-11-01T01:00"]}
+    for name in forecast.HOURLY_VARS:
+        hourly[name] = [1.0, 2.0]
+    rows = forecast.parse_response([{"hourly": hourly}, {"hourly": hourly}], cells)
+    assert len(rows) == 4
+    assert rows[0]["valid_time"] == "2026-11-01T00:00:00Z"
+    assert rows[1]["cape"] == 2.0 and rows[1]["wind_850"] == 2.0
+
+
+GOOD = {
+    "cell_id": 1, "valid_time": "2026-11-10T12:00:00Z", "rh_850": 80, "rh_700": 75,
+    "cape": 1200, "cloud_cover_low": 60, "cloud_cover_mid": 40, "wind_850": 3, "precip_mm": 0.5,
+}
+
+
+def test_score_good_conditions_high():
+    score, reasons = seedability.score_row(GOOD)
+    assert score >= 90
+    assert "Deyr-säsong" in reasons
+
+
+def test_score_no_clouds_capped():
+    score, _ = seedability.score_row({**GOOD, "cloud_cover_low": 5, "cloud_cover_mid": 5})
+    assert score <= 10
+
+
+def test_score_dry_season_and_jet_low():
+    score, reasons = seedability.score_row({**GOOD, "valid_time": "2026-07-10T12:00:00Z", "wind_850": 15})
+    assert score < 30
+    assert any("Somali-jeten" in r for r in reasons)
+
+
+def test_propose_one_per_cell_day_and_randomizes():
+    scored = [
+        {"cell_id": 1, "valid_time": "2026-11-10T10:00:00Z", "score": 70, "reasons": []},
+        {"cell_id": 1, "valid_time": "2026-11-10T14:00:00Z", "score": 80, "reasons": []},
+        {"cell_id": 2, "valid_time": "2026-11-10T14:00:00Z", "score": 50, "reasons": []},
+    ] + [{"cell_id": 100 + i, "valid_time": "2026-11-11T12:00:00Z", "score": 65, "reasons": []} for i in range(200)]
+    missions = seedability.propose_missions(scored, 60, 500, 0.3, random.Random(1))
+    cell1 = [m for m in missions if m["cell_id"] == 1]
+    assert len(cell1) == 1 and cell1[0]["score"] == 80
+    assert all(m["cell_id"] != 2 for m in missions)
+    share = sum(m["randomized_control"] for m in missions) / len(missions)
+    assert 0.2 < share < 0.4
+    assert all((m["status"] == "control_hold") == m["randomized_control"] for m in missions)

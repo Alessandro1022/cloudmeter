@@ -1,0 +1,57 @@
+"""Inställningar för CloudMeter-workers. Allt kan överstyras med miljövariabler."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+# CHIRPS v2-sökvägar hos UCSB Climate Hazards Center. Kontrollera mot
+# https://data.chc.ucsb.edu/products/ om de flyttas (t.ex. till CHIRPS v3).
+CHIRPS_DAILY_URL = os.getenv(
+    "CHIRPS_DAILY_URL",
+    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/africa_daily/tifs/p05/{year}/chirps-v2.0.{year}.{month:02d}.{day:02d}.tif.gz",
+)
+CHIRPS_PRELIM_DAILY_URL = os.getenv(
+    "CHIRPS_PRELIM_DAILY_URL",
+    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/prelim/global_daily/tifs/p05/{year}/chirps-v2.0.{year}.{month:02d}.{day:02d}.tif",
+)
+CHIRPS_MONTHLY_URL = os.getenv(
+    "CHIRPS_MONTHLY_URL",
+    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/africa_monthly/tifs/chirps-v2.0.{year}.{month:02d}.tif.gz",
+)
+
+OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
+# Open-Meteo är gratis för icke-kommersiell användning. Vid kommersiell drift: sätt
+# OPEN_METEO_URL till customer-api.open-meteo.com och OPEN_METEO_API_KEY.
+OPEN_METEO_API_KEY = os.getenv("OPEN_METEO_API_KEY", "")
+OPEN_METEO_BATCH = int(os.getenv("OPEN_METEO_BATCH", "50"))
+FORECAST_DAYS = int(os.getenv("FORECAST_DAYS", "3"))
+
+# Andel seedbara tillfällen som slumpas till kontroll (seedas inte, loggas).
+CONTROL_FRACTION = float(os.getenv("CONTROL_FRACTION", "0.3"))
+# Minsta poäng för att ett tillfälle ska föreslås som uppdrag.
+MISSION_MIN_SCORE = int(os.getenv("MISSION_MIN_SCORE", "60"))
+# Max antal nya förslag per körning.
+MISSION_MAX_PER_RUN = int(os.getenv("MISSION_MAX_PER_RUN", "20"))
+
+
+@dataclass(frozen=True)
+class Cell:
+    id: int
+    lat: float
+    lon: float
+    size: float
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        h = self.size / 2
+        return (self.lon - h, self.lat - h, self.lon + h, self.lat + h)
+
+
+def load_grid() -> list[Cell]:
+    raw = json.loads((DATA_DIR / "grid.json").read_text())
+    size = float(raw["size_deg"])
+    return [Cell(int(c["id"]), float(c["lat"]), float(c["lon"]), size) for c in raw["cells"]]
