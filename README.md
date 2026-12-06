@@ -12,7 +12,7 @@ slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområd
 ### 1. Supabase
 1. Skapa ett projekt på supabase.com.
 2. SQL Editor → kör `supabase/migrations/0001_init.sql`, sedan `0002_seed_grid.sql`.
-3. Authentication → URL Configuration: sätt **Site URL** till din Vercel-adress och lägg till `https://<din-app>.vercel.app/auth/callback` under Redirect URLs.
+3. Authentication → Sign In / Providers → Email: stäng av **Confirm email**. Inloggning sker med e-post och lösenord.
 4. Project Settings → API: kopiera URL, publishable key (anon) och service role key.
 
 ### 2. Vercel
