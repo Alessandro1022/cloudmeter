@@ -8,19 +8,19 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-# CHIRPS v2-sökvägar hos UCSB Climate Hazards Center. Kontrollera mot
-# https://data.chc.ucsb.edu/products/ om de flyttas (t.ex. till CHIRPS v3).
+# CHIRPS v3 hos UCSB Climate Hazards Center (https://data.chc.ucsb.edu/products/CHIRPS/v3.0/).
+# Dagligt: slutlig "sat" (IMERG-fördelad) släpps ~3 veckor efter månadens slut, preliminär efter några dagar.
 CHIRPS_DAILY_URL = os.getenv(
     "CHIRPS_DAILY_URL",
-    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/africa_daily/tifs/p05/{year}/chirps-v2.0.{year}.{month:02d}.{day:02d}.tif.gz",
+    "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/final/sat/{year}/chirps-v3.0.sat.{year}.{month:02d}.{day:02d}.tif",
 )
 CHIRPS_PRELIM_DAILY_URL = os.getenv(
     "CHIRPS_PRELIM_DAILY_URL",
-    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/prelim/global_daily/tifs/p05/{year}/chirps-v2.0.{year}.{month:02d}.{day:02d}.tif",
+    "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/prelim/sat/{year}/chirps-v3.0.prelim.{year}.{month:02d}.{day:02d}.tif",
 )
 CHIRPS_MONTHLY_URL = os.getenv(
     "CHIRPS_MONTHLY_URL",
-    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/africa_monthly/tifs/chirps-v2.0.{year}.{month:02d}.tif.gz",
+    "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/monthly/africa/tifs/chirps-v3.0.{year}.{month:02d}.tif",
 )
 
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/gfs")

@@ -1,4 +1,3 @@
-import gzip
 import io
 import random
 
@@ -47,18 +46,28 @@ def test_cell_means_gradient():
     assert abs(means[1] - 10.5) < 0.01
 
 
-def test_download_gz(monkeypatch):
-    raw = make_tif(lambda lat, lon: lat * 0 + 1)
+def test_cell_means_url_missing(monkeypatch):
+    class Resp:
+        status_code = 404
+
+    monkeypatch.setattr(chirps.requests, "request", lambda *a, **k: Resp())
+    try:
+        chirps.cell_means_url("https://x/missing.tif", [Cell(1, 5.25, 45.25, 0.5)])
+        assert False
+    except chirps.NotAvailable:
+        pass
+
+
+def test_request_retries_on_503(monkeypatch):
+    codes = [503, 200]
 
     class Resp:
-        status_code = 200
-        content = gzip.compress(raw)
+        def __init__(self, c):
+            self.status_code = c
 
-        def raise_for_status(self):
-            pass
-
-    monkeypatch.setattr(chirps.requests, "get", lambda url, timeout: Resp())
-    assert chirps.download_tif("x.tif.gz") == raw
+    monkeypatch.setattr(chirps.requests, "request", lambda *a, **k: Resp(codes.pop(0)))
+    monkeypatch.setattr(chirps.time, "sleep", lambda s: None)
+    assert chirps._request("HEAD", "https://x").status_code == 200
 
 
 def test_parse_open_meteo():
