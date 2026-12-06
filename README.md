@@ -3,6 +3,7 @@
 Beslutsstöd för molnsådd över Afrikas horn: karta över seedbarhet och regn, uppdragsförslag med
 slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområde.
 
+- **Global karta:** NOAA GFS 1° för hela jorden (temperatur, vind på tre höjder, fukt, tryck, moln, nederbörd, CAPE) var tredje timme 72 h framåt. Workern `global` hämtar från NOMADS och lägger kompakta filer i Supabase Storage (bucket `weather`).
 - **Webb:** Next.js 15 (App Router) + TypeScript + Tailwind, MapLibre-karta, Supabase (auth + databas), Grok (xAI) för AI-förklaringar.
 - **Workers:** Python som körs i GitHub Actions (ingen egen server). Hämtar prognos från Open-Meteo och regn från CHIRPS och skriver till Supabase.
 - **Rutnät:** 437 celler à 1° (~110 km) över hela Afrikas horn, 33–52°Ö och 5°S–18°N, inklusive hav (landandel per cell från Natural Earth). Uppdragsförslag görs bara för celler med minst 30 % land.

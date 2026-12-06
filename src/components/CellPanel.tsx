@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { Snapshot } from "./Dashboard";
 import { cellLabel } from "@/lib/grid";
 import { createClient } from "@/lib/supabase/client";
 import { GROUPS, PROFILE_LEVELS, VAR_BY_KEY, VARIABLES, compass, fmt } from "@/lib/variables";
+
+export type Snapshot = { cell_id: number; vars: Record<string, number>; score: number | null; reasons: string[] | null };
 
 type SeriesRow = { valid_time: string; vars: Record<string, number>; score: number | null };
 

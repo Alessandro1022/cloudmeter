@@ -1,4 +1,4 @@
-import Dashboard from "@/components/Dashboard";
+import WeatherDashboard from "@/components/WeatherDashboard";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +15,15 @@ export default async function Home() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold">Seedbarhet och regn – Afrikas horn</h1>
+        <h1 className="text-xl font-semibold">Vädret över hela jorden</h1>
         <p className="text-sm text-slate-600">
-          Somalia, Etiopien, Kenya, Djibouti, Eritrea och omgivande hav, rutnät 1° (~110 km). Över 40 variabler från GFS (vind, temperatur, fukt, moln, instabilitet) på fyra
-          tryckhöjder, härledda mått för seedning och regn från CHIRPS.
+          Välj en färg i bakgrunden och lägg nederbörd, moln och vind ovanpå. Tryck på kartan för vädret i en punkt. Över Afrikas
+          horn finns även seedbarhet och detaljerade värden.
         </p>
       </div>
-      <Dashboard />
-      <section className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
-        <h2 className="mb-2 font-semibold">Senaste datakörningar</h2>
+      <WeatherDashboard />
+      <details className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
+        <summary className="cursor-pointer font-semibold">Senaste datakörningar</summary>
         {runs.length === 0 ? (
           <p className="text-slate-500">Inga körningar ännu. Starta workflowet &quot;Datainsamling&quot; i GitHub Actions.</p>
         ) : (
@@ -40,7 +40,7 @@ export default async function Home() {
             ))}
           </ul>
         )}
-      </section>
+      </details>
     </div>
   );
 }
