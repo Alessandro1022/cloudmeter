@@ -172,3 +172,16 @@ def test_score_legacy_flat_row_still_works():
            "cloud_cover_low": 60, "cloud_cover_mid": 40, "wind_850": 3, "precip_mm": 0.5}
     score, _ = seedability.score_row(row)
     assert score >= 70
+
+
+def test_backoff_on_429(monkeypatch):
+    seq = []
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code, self.headers = code, {"Retry-After": "0"}
+
+    responses = [Resp(429), Resp(200)]
+    monkeypatch.setattr(forecast.requests, "get", lambda url, params, timeout: seq.append(1) or responses.pop(0))
+    monkeypatch.setattr(forecast.time, "sleep", lambda s: None)
+    assert forecast._get_with_backoff({}).status_code == 200 and len(seq) == 2

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from datetime import datetime, timezone
 from typing import Iterator, Sequence
 
@@ -124,6 +125,18 @@ def derive(v: dict) -> dict:
 
 # ---------------------------------------------------------------- hämtning
 
+def _get_with_backoff(params: dict, attempts: int = 6) -> requests.Response:
+    """Open-Meteo räknar anrop per plats och var 10:e variabel (gratis: 600/min). Vid 429 väntar vi ut minuten."""
+    for attempt in range(attempts):
+        resp = requests.get(config.OPEN_METEO_URL, params=params, timeout=180)
+        if resp.status_code != 429:
+            return resp
+        wait = float(resp.headers.get("Retry-After") or 65)
+        print(f"Open-Meteo 429 – väntar {wait:.0f} s (försök {attempt + 1}/{attempts})")
+        time.sleep(wait)
+    return resp
+
+
 def fetch_batch(cells: Sequence[Cell], variables: list[str]) -> tuple[list[dict], list[str]]:
     """Hämtar en batch. Okända variabler plockas bort automatiskt och försöket görs om."""
     variables = list(variables)
@@ -139,7 +152,7 @@ def fetch_batch(cells: Sequence[Cell], variables: list[str]) -> tuple[list[dict]
         }
         if config.OPEN_METEO_API_KEY:
             params["apikey"] = config.OPEN_METEO_API_KEY
-        resp = requests.get(config.OPEN_METEO_URL, params=params, timeout=180)
+        resp = _get_with_backoff(params)
         if resp.status_code == 400:
             m = _INVALID_VAR.search(resp.text)
             if m and m.group(1) in variables:
@@ -185,7 +198,9 @@ def fetch_all(cells: Sequence[Cell]) -> tuple[list[dict], list[str]]:
     rows: list[dict] = []
     variables = list(ALL_VARS)
     dropped_all: list[str] = []
-    for batch in _batches(list(cells), config.OPEN_METEO_BATCH):
+    for i, batch in enumerate(_batches(list(cells), config.OPEN_METEO_BATCH)):
+        if i > 0:
+            time.sleep(config.OPEN_METEO_PAUSE_S)
         batch_rows, dropped = fetch_batch(batch, variables)
         for name in dropped:
             variables.remove(name)

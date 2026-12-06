@@ -27,7 +27,9 @@ OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/gfs"
 # Open-Meteo är gratis för icke-kommersiell användning. Vid kommersiell drift: sätt
 # OPEN_METEO_URL till https://customer-api.open-meteo.com/v1/gfs och OPEN_METEO_API_KEY.
 OPEN_METEO_API_KEY = os.getenv("OPEN_METEO_API_KEY", "")
-OPEN_METEO_BATCH = int(os.getenv("OPEN_METEO_BATCH", "50"))
+OPEN_METEO_BATCH = int(os.getenv("OPEN_METEO_BATCH", "25"))
+# Paus mellan batcher så att gratisgränsen (600 anrop/min, ~5 per plats med 47 variabler) inte slår i.
+OPEN_METEO_PAUSE_S = float(os.getenv("OPEN_METEO_PAUSE_S", "20"))
 FORECAST_DAYS = int(os.getenv("FORECAST_DAYS", "3"))
 
 # Andel seedbara tillfällen som slumpas till kontroll (seedas inte, loggas).
