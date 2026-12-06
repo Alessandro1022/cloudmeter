@@ -21,14 +21,15 @@ type Props = {
 const BASEMAP: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    carto: {
+    osm: {
       type: "raster",
-      tiles: ["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"],
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
-      attribution: "© OpenStreetMap-bidragsgivare © CARTO",
+      maxzoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bidragsgivare',
     },
   },
-  layers: [{ id: "carto", type: "raster", source: "carto" }],
+  layers: [{ id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-opacity": 0.85 } }],
 };
 
 function fillColor(stops: ColorStop[]): ExpressionSpecification {
@@ -62,8 +63,8 @@ export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]
       m.addSource("grid", { type: "geojson", data: gridGeoJSON(), promoteId: "id" });
       m.addSource("somalia", { type: "geojson", data: "/somalia.geojson" });
       m.addLayer({ id: "grid-fill", type: "fill", source: "grid", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.65 } });
-      m.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": "#94a3b8", "line-width": 0.3 } });
-      m.addLayer({ id: "somalia-line", type: "line", source: "somalia", paint: { "line-color": "#0f172a", "line-width": 1.2 } });
+      m.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": "#64748b", "line-width": 0.6, "line-opacity": 0.6 } });
+      m.addLayer({ id: "somalia-line", type: "line", source: "somalia", paint: { "line-color": "#0f172a", "line-width": 2 } });
       m.addLayer({ id: "grid-highlight", type: "line", source: "grid", paint: { "line-color": "rgba(0,0,0,0)", "line-width": 2.5 } });
       m.addLayer({
         id: "grid-selected",

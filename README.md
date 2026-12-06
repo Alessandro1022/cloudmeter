@@ -55,7 +55,7 @@ den naturliga variationen och hur ofta bonusgränsen hade nåtts helt utan seedn
 - **Open-Meteo** – gratis för icke-kommersiell användning. Vid betald drift: skaffa API-nyckel och sätt
   `OPEN_METEO_URL=https://customer-api.open-meteo.com/v1/forecast`.
 - **Natural Earth** – landsgränser, public domain.
-- **Kartbakgrund** – © OpenStreetMap-bidragsgivare © CARTO.
+- **Kartbakgrund** – © OpenStreetMap-bidragsgivare (tile.openstreetmap.org – byt till en betald tjänst som MapTiler vid större trafik).
 
 ## Utveckling
 ```bash
