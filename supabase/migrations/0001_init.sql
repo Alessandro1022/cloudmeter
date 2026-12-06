@@ -146,7 +146,7 @@ create policy "auth decide missions" on public.missions
 -- Senaste N dagars regnsumma per cell.
 create or replace function public.rain_last_days(days integer default 30)
 returns table (cell_id integer, mm real, last_day date)
-language sql stable as $$
+language sql stable set search_path = public as $$
   select r.cell_id, sum(r.mm)::real, max(r.day)
   from public.rainfall_daily r
   where r.day > (select max(day) from public.rainfall_daily) - days
@@ -156,7 +156,7 @@ $$;
 -- Säsongssummor (mm) per år för en uppsättning celler. Säsong = lista av månader (1–12).
 create or replace function public.season_totals(cells integer[], months integer[])
 returns table (year integer, mm real, n_months integer)
-language sql stable as $$
+language sql stable set search_path = public as $$
   select extract(year from m.month)::int as year,
          sum(m.mm)::real / greatest(count(distinct m.cell_id), 1) as mm,
          count(distinct m.month)::int as n_months
