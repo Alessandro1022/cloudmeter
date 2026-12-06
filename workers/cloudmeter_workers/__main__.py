@@ -97,6 +97,21 @@ def default_month_range() -> tuple[str, str]:
     return f"{start.year}-{start.month:02d}", f"{end.year}-{end.month:02d}"
 
 
+def cmd_ls_url(args: argparse.Namespace) -> None:
+    """Felsökning: listar länkar i en katalogsida (t.ex. CHC:s datakatalog)."""
+    import re
+
+    import requests
+
+    for url in args.urls:
+        resp = requests.get(url, timeout=60)
+        print(f"== {url} -> {resp.status_code}")
+        links = re.findall(r'href="([^"?#]+)"', resp.text)
+        print("\n".join(links[: args.limit]))
+        if len(links) > args.limit:
+            print(f"... ({len(links)} länkar totalt, sista: {links[-1]})")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="cloudmeter_workers")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -109,6 +124,10 @@ def main(argv: list[str] | None = None) -> None:
     p_month.add_argument("--start", default=start, help="ÅÅÅÅ-MM")
     p_month.add_argument("--end", default=end, help="ÅÅÅÅ-MM")
     p_month.set_defaults(func=cmd_chirps_monthly)
+    p_ls = sub.add_parser("ls-url")
+    p_ls.add_argument("urls", nargs="+")
+    p_ls.add_argument("--limit", type=int, default=40)
+    p_ls.set_defaults(func=cmd_ls_url)
     args = parser.parse_args(argv)
     args.func(args)
 

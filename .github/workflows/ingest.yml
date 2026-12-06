@@ -12,7 +12,7 @@ on:
         required: true
         default: forecast
         type: choice
-        options: [forecast, chirps-daily, chirps-monthly]
+        options: [forecast, chirps-daily, chirps-monthly, ls-url]
       args:
         description: "Extra argument, t.ex. --start 1991-01 --end 2026-11"
         required: false
