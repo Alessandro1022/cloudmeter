@@ -107,6 +107,7 @@ export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]
       m.addLayer({ id: "grid-fill", type: "fill", source: "grid", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.65 } });
       m.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": "#64748b", "line-width": 0.6, "line-opacity": 0.6 } });
       m.addLayer({ id: "somalia-line", type: "line", source: "somalia", paint: { "line-color": "#0f172a", "line-width": 2 } });
+      m.addLayer({ id: "grid-highlight-fill", type: "fill", source: "grid", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.35 } });
       m.addLayer({ id: "grid-highlight", type: "line", source: "grid", paint: { "line-color": "rgba(0,0,0,0)", "line-width": 2.5 } });
       m.addImage("wind-arrow", arrowImage(), { pixelRatio: 2 });
       m.addSource("arrows", { type: "geojson", data: arrowGeoJSON([]) });
@@ -161,9 +162,12 @@ export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]
           if (ids.length > 0) match.push(ids, h.color);
         }
         match.push("rgba(0,0,0,0)");
-        m.setPaintProperty("grid-highlight", "line-color", (match.length > 3 ? match : "rgba(0,0,0,0)") as ExpressionSpecification);
+        const expr = (match.length > 3 ? match : "rgba(0,0,0,0)") as ExpressionSpecification;
+        m.setPaintProperty("grid-highlight", "line-color", expr);
+        m.setPaintProperty("grid-highlight-fill", "fill-color", expr);
       } else {
         m.setPaintProperty("grid-highlight", "line-color", "rgba(0,0,0,0)");
+        m.setPaintProperty("grid-highlight-fill", "fill-color", "rgba(0,0,0,0)");
       }
       m.setFilter("grid-selected", ["==", ["get", "id"], selectedId ?? -1]);
       (m.getSource("arrows") as GeoJSONSource | undefined)?.setData(arrowGeoJSON(arrows));
