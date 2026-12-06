@@ -64,17 +64,72 @@ def test_download_gz(monkeypatch):
 def test_parse_open_meteo():
     cells = [Cell(1, 2.0, 45.0, 0.5), Cell(2, 3.0, 46.0, 0.5)]
     hourly = {"time": ["2026-11-01T00:00", "2026-11-01T01:00"]}
-    for name in forecast.HOURLY_VARS:
+    for name in forecast.ALL_VARS:
         hourly[name] = [1.0, 2.0]
+    hourly["temperature_2m"] = [30.0, None]
+    hourly["dew_point_2m"] = [22.0, 20.0]
     rows = forecast.parse_response([{"hourly": hourly}, {"hourly": hourly}], cells)
     assert len(rows) == 4
     assert rows[0]["valid_time"] == "2026-11-01T00:00:00Z"
     assert rows[1]["cape"] == 2.0 and rows[1]["wind_850"] == 2.0
+    assert rows[0]["vars"]["d_cloud_base_m"] == 1000
+    assert "temperature_2m" not in rows[1]["vars"]  # None utelämnas
+
+
+def test_derive_wind_and_indices():
+    v = {
+        "wind_speed_850hPa": 10, "wind_direction_850hPa": 180,
+        "wind_speed_700hPa": 10, "wind_direction_700hPa": 180,
+        "wind_speed_500hPa": 10, "wind_direction_500hPa": 0,
+        "temperature_850hPa": 20, "temperature_700hPa": 8, "temperature_500hPa": -6,
+        "dew_point_850hPa": 16, "dew_point_700hPa": 4,
+        "geopotential_height_850hPa": 1500, "geopotential_height_500hPa": 5850,
+        "temperature_2m": 28, "dew_point_2m": 20, "freezing_level_height": 4800,
+    }
+    d = forecast.derive(v)
+    assert d["d_shear_850_500"] == 20.0  # motsatta riktningar
+    assert abs(d["d_steering_wind"] - 3.3) < 0.1 and d["d_steering_dir"] == 180
+    assert d["d_k_index"] == (20 + 6) + 16 - (8 - 4)
+    assert d["d_total_totals"] == 20 + 16 + 12
+    assert d["d_warm_cloud_depth_m"] == 3800
+    assert d["d_lapse_rate_850_500"] == 5.98  # 26 °C / 4,35 km
+
+
+def test_fetch_drops_unknown_variable(monkeypatch):
+    cells = [Cell(1, 2.0, 45.0, 0.5)]
+    calls = []
+
+    class Resp:
+        def __init__(self, status, text="", payload=None):
+            self.status_code, self.text, self._p = status, text, payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(self.status_code)
+
+        def json(self):
+            return self._p
+
+    def fake_get(url, params, timeout):
+        hourly = params["hourly"].split(",")
+        calls.append(hourly)
+        if "visibility" in hourly:
+            return Resp(400, '{"reason":"Cannot initialize SurfaceVariable from invalid String value visibility."}')
+        return Resp(200, payload={"hourly": {"time": ["2026-11-01T00:00"], "cape": [5.0]}})
+
+    monkeypatch.setattr(forecast.requests, "get", fake_get)
+    rows, dropped = forecast.fetch_batch(cells, ["cape", "visibility"])
+    assert dropped == ["visibility"] and len(calls) == 2 and rows[0]["vars"]["cape"] == 5.0
 
 
 GOOD = {
-    "cell_id": 1, "valid_time": "2026-11-10T12:00:00Z", "rh_850": 80, "rh_700": 75,
-    "cape": 1200, "cloud_cover_low": 60, "cloud_cover_mid": 40, "wind_850": 3, "precip_mm": 0.5,
+    "cell_id": 1, "valid_time": "2026-11-10T12:00:00Z",
+    "vars": {
+        "relative_humidity_850hPa": 80, "relative_humidity_700hPa": 75, "cape": 1200, "lifted_index": -4,
+        "convective_inhibition": -10, "cloud_cover_low": 60, "cloud_cover_mid": 40, "d_steering_wind": 3,
+        "d_shear_850_500": 5, "d_cloud_base_temp": 15, "d_cloud_base_m": 900, "d_warm_cloud_depth_m": 3500,
+        "precipitation": 0.5,
+    },
 }
 
 
@@ -85,12 +140,14 @@ def test_score_good_conditions_high():
 
 
 def test_score_no_clouds_capped():
-    score, _ = seedability.score_row({**GOOD, "cloud_cover_low": 5, "cloud_cover_mid": 5})
+    score, _ = seedability.score_row({**GOOD, "vars": {**GOOD["vars"], "cloud_cover_low": 5, "cloud_cover_mid": 5}})
     assert score <= 10
 
 
 def test_score_dry_season_and_jet_low():
-    score, reasons = seedability.score_row({**GOOD, "valid_time": "2026-07-10T12:00:00Z", "wind_850": 15})
+    score, reasons = seedability.score_row(
+        {**GOOD, "valid_time": "2026-07-10T12:00:00Z", "vars": {**GOOD["vars"], "d_steering_wind": 15}}
+    )
     assert score < 30
     assert any("Somali-jeten" in r for r in reasons)
 
@@ -108,3 +165,10 @@ def test_propose_one_per_cell_day_and_randomizes():
     share = sum(m["randomized_control"] for m in missions) / len(missions)
     assert 0.2 < share < 0.4
     assert all((m["status"] == "control_hold") == m["randomized_control"] for m in missions)
+
+
+def test_score_legacy_flat_row_still_works():
+    row = {"cell_id": 1, "valid_time": "2026-11-10T12:00:00Z", "rh_850": 80, "rh_700": 75, "cape": 1200,
+           "cloud_cover_low": 60, "cloud_cover_mid": 40, "wind_850": 3, "precip_mm": 0.5}
+    score, _ = seedability.score_row(row)
+    assert score >= 70

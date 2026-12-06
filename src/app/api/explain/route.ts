@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cellLabel } from "@/lib/grid";
+import { PROFILE_LEVELS, VARIABLES, fmt } from "@/lib/variables";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -12,21 +13,32 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const [{ data: seed }, { data: fc }, { data: rain }] = await Promise.all([
     supabase.from("seedability").select("score, reasons").eq("cell_id", cellId).eq("valid_time", validTime).maybeSingle(),
-    supabase.from("forecast_hourly").select("*").eq("cell_id", cellId).eq("valid_time", validTime).maybeSingle(),
+    supabase.from("forecast_hourly").select("vars").eq("cell_id", cellId).eq("valid_time", validTime).maybeSingle(),
     supabase.rpc("rain_last_days", { days: 30 }),
   ]);
   if (!seed || !fc) return NextResponse.json({ error: "Ingen prognos för den här rutan och tiden." }, { status: 404 });
   const rain30 = (rain ?? []).find((r: { cell_id: number }) => r.cell_id === cellId);
+  const vars = (fc.vars ?? {}) as Record<string, number>;
+  const lines = VARIABLES.filter((d) => d.key in vars).map((d) => `${d.group} – ${d.label}: ${fmt(vars[d.key], d)}`);
+  for (const p of PROFILE_LEVELS) {
+    lines.push(
+      `Nivå ${p} hPa: höjd ${vars[`geopotential_height_${p}hPa`] ?? "?"} m, T ${vars[`temperature_${p}hPa`] ?? "?"} °C, ` +
+        `daggpunkt ${vars[`dew_point_${p}hPa`] ?? "?"} °C, vind ${vars[`wind_speed_${p}hPa`] ?? "?"} m/s från ${vars[`wind_direction_${p}hPa`] ?? "?"}°`,
+    );
+  }
 
-  const prompt = `Du är meteorolog och rådgivare för ett molnsåddsprojekt i Somalia. Förklara kort (max 6 meningar, svenska, enkel ton)
-om det är värt att seeda moln i ${cellLabel(cellId)} vid ${validTime} UTC, och varför. Var ärlig om osäkerheten:
-effekten av hygroskopisk seedning är omdiskuterad och liten i maritima moln. Hitta inte på siffror utöver dessa.
+  const prompt = `Du är meteorolog och rådgivare för ett molnsåddsprojekt (hygroskopisk seedning med drönare) i Somalia.
+Gör en bedömning på svenska av om det är värt att seeda i ${cellLabel(cellId)} vid ${validTime} UTC.
+Struktur: 1) Slutsats i en mening (seeda / avvakta / inte seeda). 2) De 3–4 viktigaste faktorerna för och emot, med värden.
+3) Risker för flygning (byvind, sikt, åska). 4) Osäkerheter. Max 180 ord.
+Var ärlig: effekten av hygroskopisk seedning är omdiskuterad och liten i maritima moln. Använd bara värdena nedan, hitta inte på siffror.
 
-Seedbarhetspoäng: ${seed.score}/100
+Seedbarhetspoäng (regelmotor): ${seed.score}/100
 Regelmotorns skäl: ${(seed.reasons as string[]).join("; ")}
-Prognos: vind 850 hPa ${fc.wind_850} m/s, vind 10 m ${fc.wind_10m} m/s, RH 850 ${fc.rh_850} %, RH 700 ${fc.rh_700} %,
-CAPE ${fc.cape} J/kg, molnighet låg ${fc.cloud_cover_low} %, mellan ${fc.cloud_cover_mid} %, nederbörd ${fc.precip_mm} mm/h.
-Regn senaste 30 dagarna: ${rain30 ? `${Math.round(rain30.mm)} mm` : "okänt"}.`;
+Regn senaste 30 dagarna (CHIRPS): ${rain30 ? `${Math.round(rain30.mm)} mm` : "okänt"}
+
+Prognos (GFS):
+${lines.join("\n")}`;
 
   try {
     // xAI:s API är OpenAI-kompatibelt.

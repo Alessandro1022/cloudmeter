@@ -1,7 +1,12 @@
-"""Regelbaserad seedbarhetspoäng (0–100) för hygroskopisk seedning av konvektiva moln.
+"""Seedbarhetspoäng (0–100) för hygroskopisk seedning av konvektiva moln med varm molnbas.
 
-Poängen är ett beslutsstöd, inte en garanti. Viktning och gränser är startvärden som ska
+Poängen är ett beslutsstöd, inte en garanti. Vikter och gränser är startvärden som ska
 kalibreras mot utfallet (seedade och slumpade kontrolltillfällen) efter en till två säsonger.
+
+Faktorer (vikt):
+  fukt 850–700 hPa (0,15), CAPE (0,15), lifted index (0,05), CIN (0,05),
+  molnmängd låg/mellan (0,15), molnbasens temperatur (0,10), varmt molndjup (0,10),
+  styrvind 850–500 hPa (0,15), vindskjuvning 850–500 hPa (0,10).
 """
 from __future__ import annotations
 
@@ -9,15 +14,26 @@ import random
 from datetime import datetime
 from typing import Iterable, Sequence
 
-# Regnsäsonger i Somalia: Gu (apr–jun) och Deyr (okt–dec).
 GU_MONTHS = {4, 5, 6}
 DEYR_MONTHS = {10, 11, 12}
 
+WEIGHTS = {
+    "humidity": 0.15,
+    "cape": 0.15,
+    "lifted_index": 0.05,
+    "cin": 0.05,
+    "cloud": 0.15,
+    "base_temp": 0.10,
+    "warm_depth": 0.10,
+    "steering": 0.15,
+    "shear": 0.10,
+}
 
-def _ramp(value: float | None, zero: float, one: float) -> float:
-    """Linjär 0→1 mellan zero och one (fungerar åt båda håll). None ger 0."""
+
+def _ramp(value: float | None, zero: float, one: float, missing: float = 0.0) -> float:
+    """Linjär 0→1 mellan zero och one (fungerar åt båda håll). Saknat värde ger `missing`."""
     if value is None:
-        return 0.0
+        return missing
     if zero == one:
         return 1.0 if value >= one else 0.0
     t = (value - zero) / (one - zero)
@@ -32,23 +48,43 @@ def season_factor(month: int) -> tuple[float, str]:
     return 0.3, "Utanför regnsäsong (Gu/Deyr)"
 
 
-def score_row(row: dict) -> tuple[int, list[str]]:
-    """Beräknar poäng och svenska förklaringar för en prognosrad."""
-    valid = datetime.fromisoformat(str(row["valid_time"]).replace("Z", "+00:00"))
+def _get(v: dict, *keys: str) -> float | None:
+    for k in keys:
+        x = v.get(k)
+        if isinstance(x, (int, float)):
+            return float(x)
+    return None
+
+
+def score_vars(v: dict, valid_time: str) -> tuple[int, list[str], dict]:
+    """Returnerar poäng, svenska förklaringar och delpoäng per faktor."""
+    valid = datetime.fromisoformat(str(valid_time).replace("Z", "+00:00"))
     season, season_txt = season_factor(valid.month)
 
-    rh = None
-    if row.get("rh_850") is not None and row.get("rh_700") is not None:
-        rh = (row["rh_850"] + row["rh_700"]) / 2
-    humidity = _ramp(rh, 40, 75)
-    convection = _ramp(row.get("cape"), 100, 1000)
-    cloud_amount = max(row.get("cloud_cover_low") or 0, row.get("cloud_cover_mid") or 0)
-    cloud = _ramp(cloud_amount, 10, 50)
-    # Svag vind håller seedingmaterialet kvar i molnet. Etiopisk modellstudie: bäst under ~1,5 m/s.
-    wind = _ramp(row.get("wind_850"), 12, 3)
+    rh85, rh70 = _get(v, "relative_humidity_850hPa", "rh_850"), _get(v, "relative_humidity_700hPa", "rh_700")
+    rh = (rh85 + rh70) / 2 if rh85 is not None and rh70 is not None else None
+    cape = _get(v, "cape")
+    li = _get(v, "lifted_index")
+    cin = _get(v, "convective_inhibition")
+    cloud_amount = max(_get(v, "cloud_cover_low") or 0, _get(v, "cloud_cover_mid") or 0)
+    base_temp = _get(v, "d_cloud_base_temp")
+    warm_depth = _get(v, "d_warm_cloud_depth_m")
+    steering = _get(v, "d_steering_wind", "wind_speed_850hPa", "wind_850")
+    shear = _get(v, "d_shear_850_500")
+    precip = _get(v, "precipitation", "precip_mm") or 0
 
-    base = 0.30 * humidity + 0.30 * convection + 0.20 * cloud + 0.20 * wind
-    score = 100 * season * base
+    parts = {
+        "humidity": _ramp(rh, 40, 75),
+        "cape": _ramp(cape, 100, 1000),
+        "lifted_index": _ramp(li, 2, -4, missing=0.5),
+        "cin": _ramp(abs(cin) if cin is not None else None, 150, 25, missing=0.5),
+        "cloud": _ramp(cloud_amount, 10, 50),
+        "base_temp": _ramp(base_temp, 0, 10, missing=0.5),
+        "warm_depth": _ramp(warm_depth, 500, 2000, missing=0.5),
+        "steering": _ramp(steering, 15, 4),
+        "shear": _ramp(shear, 20, 8, missing=0.5),
+    }
+    score = 100 * season * sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
     reasons: list[str] = [season_txt]
     if cloud_amount < 20:
@@ -58,17 +94,30 @@ def score_row(row: dict) -> tuple[int, list[str]]:
         reasons.append(f"Molnighet låg/mellan {cloud_amount:.0f} %")
     if rh is not None:
         reasons.append(f"Luftfuktighet 850–700 hPa {rh:.0f} %")
-    if row.get("cape") is not None:
-        reasons.append(f"Konvektiv energi (CAPE) {row['cape']:.0f} J/kg")
-    if row.get("wind_850") is not None:
-        w = row["wind_850"]
-        reasons.append(f"Vind 850 hPa {w:.1f} m/s" + (" – stark, t.ex. Somali-jeten" if w >= 10 else ""))
-    precip = row.get("precip_mm") or 0
+    if cape is not None:
+        reasons.append(f"CAPE {cape:.0f} J/kg" + (f", lifted index {li:.1f}" if li is not None else ""))
+    if cin is not None and abs(cin) >= 100:
+        reasons.append(f"Stark konvektiv hämning (CIN {abs(cin):.0f} J/kg)")
+    if base_temp is not None:
+        reasons.append(f"Molnbas ~{_get(v, 'd_cloud_base_m') or 0:.0f} m, {base_temp:.0f} °C" + (" – varm bas, bra för hygroskopisk seedning" if base_temp >= 8 else ""))
+    if warm_depth is not None:
+        reasons.append(f"Varmt molndjup (bas till nollgradersgräns) {warm_depth:.0f} m")
+    if steering is not None:
+        reasons.append(f"Styrvind 850–500 hPa {steering:.1f} m/s" + (" – stark, t.ex. Somali-jeten" if steering >= 10 else ""))
+    if shear is not None and shear >= 15:
+        reasons.append(f"Kraftig vindskjuvning {shear:.0f} m/s – molnen slits sönder")
     if precip >= 5:
         score *= 0.5
         reasons.append(f"Regnar redan kraftigt ({precip:.1f} mm/h) – liten nytta av seedning")
 
-    return int(round(max(0, min(100, score)))), reasons
+    return int(round(max(0, min(100, score)))), reasons, {k: round(p, 2) for k, p in parts.items()}
+
+
+def score_row(row: dict) -> tuple[int, list[str]]:
+    """Bakåtkompatibel: tar en rad med `vars` eller platta kolumner."""
+    v = {**{k: x for k, x in row.items() if k != "vars"}, **(row.get("vars") or {})}
+    score, reasons, _ = score_vars(v, row["valid_time"])
+    return score, reasons
 
 
 def score_rows(rows: Iterable[dict]) -> list[dict]:

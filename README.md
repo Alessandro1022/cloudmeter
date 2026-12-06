@@ -11,7 +11,7 @@ slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområd
 
 ### 1. Supabase
 1. Skapa ett projekt på supabase.com.
-2. SQL Editor → kör `supabase/migrations/0001_init.sql`, sedan `0002_seed_grid.sql`.
+2. SQL Editor → kör filerna i `supabase/migrations/` i nummerordning.
 3. Authentication → Sign In / Providers → Email: stäng av **Confirm email**. Inloggning sker med e-post och lösenord.
 4. Project Settings → API: kopiera URL, publishable key (anon) och service role key.
 
@@ -38,9 +38,16 @@ Kör sedan workflowet **Datainsamling** manuellt (Actions → Datainsamling → 
 
 ## Så fungerar det
 
-**Seedbarhetspoäng (0–100)** – `workers/cloudmeter_workers/seedability.py`. Väger luftfuktighet (850–700 hPa),
-konvektiv energi (CAPE), molnighet och vind, och sänker poängen utanför Gu (apr–jun) och Deyr (okt–dec).
-Under 20 % moln blir poängen max 10. Vikterna är startvärden som ska kalibreras mot utfallet.
+**Prognosdata** – `workers/cloudmeter_workers/forecast.py` hämtar över 40 variabler från GFS (Open-Meteo, `/v1/gfs`):
+vind, temperatur, fukt och geopotentialhöjd på 925/850/700/500 hPa, molnighet i alla skikt, CAPE, lifted index, CIN,
+nollgradersgräns, gränsskikt, vattenånga i luftpelaren, sikt, byvind och nederbördssannolikhet. Variabler som
+API:t inte känner till hoppas över automatiskt. Workern räknar också fram molnbas och dess temperatur, varmt
+molndjup, vindskjuvning och styrvind 850–500 hPa, K-index, total totals och temperaturavtagande.
+
+**Seedbarhetspoäng (0–100)** – `workers/cloudmeter_workers/seedability.py`. Väger fukt 850–700 hPa, CAPE,
+lifted index, CIN, molnmängd, molnbasens temperatur, varmt molndjup, styrvind och vindskjuvning, och sänker
+poängen utanför Gu (apr–jun) och Deyr (okt–dec). Under 20 % moln blir poängen max 10. Vikterna är startvärden
+som ska kalibreras mot utfallet.
 
 **Uppdrag** – bästa tillfället per cell och dygn med poäng ≥ 60 föreslås. 30 % slumpas direkt till
 *kontroll* och seedas inte. Slumpningen sker innan någon ser förslaget och kan inte ändras i appen

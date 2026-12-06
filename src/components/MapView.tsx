@@ -4,9 +4,10 @@ import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import { gridGeoJSON } from "@/lib/grid";
+import { GRID_CELLS, gridGeoJSON } from "@/lib/grid";
 
-export type ColorStop = [number, string];
+export type { ColorStop } from "@/lib/variables";
+import type { ColorStop } from "@/lib/variables";
 
 type Props = {
   values?: Record<number, number | null | undefined>;
@@ -14,6 +15,8 @@ type Props = {
   /** Celler som markeras, t.ex. målområde och kontrollområde. */
   highlight?: { ids: number[]; color: string }[];
   selectedId?: number | null;
+  /** Vindpilar per cell: riktning varifrån vinden blåser (grader) och hastighet (m/s). */
+  arrows?: { id: number; dir: number; speed: number }[];
   onCellClick?: (id: number) => void;
   className?: string;
 };
@@ -42,7 +45,46 @@ function fillColor(stops: ColorStop[]): ExpressionSpecification {
   ] as unknown as ExpressionSpecification;
 }
 
-export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]], highlight = [], selectedId = null, onCellClick, className }: Props) {
+function arrowImage(): ImageData {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.strokeStyle = "#0f172a";
+  ctx.fillStyle = "#0f172a";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(16, 29);
+  ctx.lineTo(16, 9);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(16, 2);
+  ctx.lineTo(9, 13);
+  ctx.lineTo(23, 13);
+  ctx.closePath();
+  ctx.fill();
+  return ctx.getImageData(0, 0, size, size);
+}
+
+function arrowGeoJSON(arrows: { id: number; dir: number; speed: number }[]) {
+  const byId = new Map(GRID_CELLS.map((c) => [c.id, c]));
+  return {
+    type: "FeatureCollection" as const,
+    features: arrows.flatMap((a) => {
+      const c = byId.get(a.id);
+      if (!c) return [];
+      return [
+        {
+          type: "Feature" as const,
+          properties: { rot: (a.dir + 180) % 360, speed: a.speed },
+          geometry: { type: "Point" as const, coordinates: [c.lon, c.lat] },
+        },
+      ];
+    }),
+  };
+}
+
+export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]], highlight = [], selectedId = null, arrows = [], onCellClick, className }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -66,6 +108,21 @@ export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]
       m.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": "#64748b", "line-width": 0.6, "line-opacity": 0.6 } });
       m.addLayer({ id: "somalia-line", type: "line", source: "somalia", paint: { "line-color": "#0f172a", "line-width": 2 } });
       m.addLayer({ id: "grid-highlight", type: "line", source: "grid", paint: { "line-color": "rgba(0,0,0,0)", "line-width": 2.5 } });
+      m.addImage("wind-arrow", arrowImage(), { pixelRatio: 2 });
+      m.addSource("arrows", { type: "geojson", data: arrowGeoJSON([]) });
+      m.addLayer({
+        id: "arrows",
+        type: "symbol",
+        source: "arrows",
+        layout: {
+          "icon-image": "wind-arrow",
+          "icon-rotate": ["get", "rot"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-size": ["interpolate", ["linear"], ["get", "speed"], 0, 0.5, 5, 0.8, 15, 1.3, 25, 1.6],
+        },
+        paint: { "icon-opacity": 0.75 },
+      });
       m.addLayer({
         id: "grid-selected",
         type: "line",
@@ -109,8 +166,9 @@ export default function MapView({ values = {}, stops = [[0, "#eef"], [1, "#00f"]
         m.setPaintProperty("grid-highlight", "line-color", "rgba(0,0,0,0)");
       }
       m.setFilter("grid-selected", ["==", ["get", "id"], selectedId ?? -1]);
+      (m.getSource("arrows") as GeoJSONSource | undefined)?.setData(arrowGeoJSON(arrows));
     }
-  }, [ready, values, stops, highlight, selectedId]);
+  }, [ready, values, stops, highlight, selectedId, arrows]);
 
   return <div ref={container} className={className ?? "h-[60vh] w-full rounded-lg overflow-hidden"} />;
 }

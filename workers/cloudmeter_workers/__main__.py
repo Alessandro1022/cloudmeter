@@ -17,7 +17,7 @@ def cmd_forecast(_: argparse.Namespace) -> None:
     cells = config.load_grid()
     client = db.client()
     with db.logged_run(client, "forecast") as state:
-        rows = forecast.fetch_all(cells)
+        rows, dropped = forecast.fetch_all(cells)
         written = db.upsert(client, "forecast_hourly", rows, on_conflict="cell_id,valid_time")
         scored = seedability.score_rows(rows)
         now = datetime.now(timezone.utc).isoformat()
@@ -37,7 +37,9 @@ def cmd_forecast(_: argparse.Namespace) -> None:
                 missions, on_conflict="cell_id,planned_time", ignore_duplicates=True
             ).execute()
         state["rows"] = written
-        state["message"] = f"{len(cells)} celler, {len(missions)} uppdragsförslag"
+        state["message"] = f"{len(cells)} celler, {len(missions)} uppdragsförslag" + (
+            f", saknade variabler: {', '.join(dropped)}" if dropped else ""
+        )
         print(state["message"])
 
 

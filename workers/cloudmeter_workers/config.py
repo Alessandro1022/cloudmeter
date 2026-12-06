@@ -23,9 +23,9 @@ CHIRPS_MONTHLY_URL = os.getenv(
     "https://data.chc.ucsb.edu/products/CHIRPS-2.0/africa_monthly/tifs/chirps-v2.0.{year}.{month:02d}.tif.gz",
 )
 
-OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
+OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/gfs")
 # Open-Meteo är gratis för icke-kommersiell användning. Vid kommersiell drift: sätt
-# OPEN_METEO_URL till customer-api.open-meteo.com och OPEN_METEO_API_KEY.
+# OPEN_METEO_URL till https://customer-api.open-meteo.com/v1/gfs och OPEN_METEO_API_KEY.
 OPEN_METEO_API_KEY = os.getenv("OPEN_METEO_API_KEY", "")
 OPEN_METEO_BATCH = int(os.getenv("OPEN_METEO_BATCH", "50"))
 FORECAST_DAYS = int(os.getenv("FORECAST_DAYS", "3"))
