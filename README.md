@@ -3,7 +3,7 @@
 Beslutsstöd för molnsådd över Afrikas horn: karta över seedbarhet och regn, uppdragsförslag med
 slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområde.
 
-- **Webb:** Next.js 15 (App Router) + TypeScript + Tailwind, MapLibre-karta, Supabase (auth + databas), Gemini för AI-förklaringar.
+- **Webb:** Next.js 15 (App Router) + TypeScript + Tailwind, MapLibre-karta, Supabase (auth + databas), Grok (xAI) för AI-förklaringar.
 - **Workers:** Python som körs i GitHub Actions (ingen egen server). Hämtar prognos från Open-Meteo och regn från CHIRPS och skriver till Supabase.
 - **Rutnät:** 231 celler à 0,5° (~55 km) över Somalia inkl. Somaliland, från Natural Earth.
 
@@ -22,8 +22,8 @@ Importera repot och lägg till miljövariablerna:
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase-URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable/anon key |
-| `GEMINI_API_KEY` | från Google AI Studio |
-| `GEMINI_MODEL` | valfri, standard `gemini-2.5-flash` |
+| `XAI_API_KEY` | från console.x.ai |
+| `XAI_MODEL` | valfri, standard `grok-4` |
 
 ### 3. GitHub Actions (datainsamling)
 Settings → Secrets and variables → Actions → lägg till `SUPABASE_URL` och `SUPABASE_SERVICE_ROLE_KEY`

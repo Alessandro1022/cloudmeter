@@ -1,11 +1,10 @@
-import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { cellLabel } from "@/lib/grid";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "GEMINI_API_KEY saknas i miljövariablerna." }, { status: 503 });
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) return NextResponse.json({ error: "XAI_API_KEY saknas i miljövariablerna." }, { status: 503 });
 
   const { cellId, validTime } = (await request.json()) as { cellId?: number; validTime?: string };
   if (typeof cellId !== "number" || !validTime) return NextResponse.json({ error: "cellId och validTime krävs." }, { status: 400 });
@@ -30,9 +29,19 @@ CAPE ${fc.cape} J/kg, molnighet låg ${fc.cloud_cover_low} %, mellan ${fc.cloud_
 Regn senaste 30 dagarna: ${rain30 ? `${Math.round(rain30.mm)} mm` : "okänt"}.`;
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({ model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash", contents: prompt });
-    return NextResponse.json({ text: res.text ?? "" });
+    // xAI:s API är OpenAI-kompatibelt.
+    const res = await fetch("https://api.x.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: process.env.XAI_MODEL ?? "grok-4",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.3,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.error?.message ?? json?.error ?? `HTTP ${res.status}`);
+    return NextResponse.json({ text: json.choices?.[0]?.message?.content ?? "" });
   } catch (err) {
     return NextResponse.json({ error: `AI-fel: ${(err as Error).message}` }, { status: 502 });
   }
