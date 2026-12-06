@@ -98,6 +98,16 @@ def default_month_range() -> tuple[str, str]:
     return f"{start.year}-{start.month:02d}", f"{end.year}-{end.month:02d}"
 
 
+def cmd_global(args: argparse.Namespace) -> None:
+    from . import global_gfs
+
+    client = db.client()
+    with db.logged_run(client, "global") as state:
+        state["message"] = global_gfs.run(client, debug=args.debug)
+        state["rows"] = len(global_gfs.HOURS)
+        print(state["message"])
+
+
 def cmd_ls_url(args: argparse.Namespace) -> None:
     """Felsökning: listar länkar i en katalogsida (t.ex. CHC:s datakatalog)."""
     import re
@@ -125,6 +135,9 @@ def main(argv: list[str] | None = None) -> None:
     p_month.add_argument("--start", default=start, help="ÅÅÅÅ-MM")
     p_month.add_argument("--end", default=end, help="ÅÅÅÅ-MM")
     p_month.set_defaults(func=cmd_chirps_monthly)
+    p_glob = sub.add_parser("global")
+    p_glob.add_argument("--debug", action="store_true")
+    p_glob.set_defaults(func=cmd_global)
     p_ls = sub.add_parser("ls-url")
     p_ls.add_argument("urls", nargs="+")
     p_ls.add_argument("--limit", type=int, default=40)

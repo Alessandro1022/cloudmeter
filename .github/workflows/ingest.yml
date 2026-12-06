@@ -5,6 +5,7 @@ on:
     - cron: "17 */6 * * *"   # prognos + seedbarhet var 6:e timme
     - cron: "43 7 * * *"     # CHIRPS dagligt regn en gång per dygn
     - cron: "29 9 22 * *"    # CHIRPS månadsdata den 22:a varje månad
+    - cron: "47 4,10,16,22 * * *"  # global GFS-karta, ca 4,5 h efter varje GFS-körning
   workflow_dispatch:
     inputs:
       job:
@@ -12,7 +13,7 @@ on:
         required: true
         default: forecast
         type: choice
-        options: [forecast, chirps-daily, chirps-monthly, ls-url]
+        options: [forecast, chirps-daily, chirps-monthly, global, ls-url]
       args:
         description: "Extra argument, t.ex. --start 1991-01 --end 2026-11"
         required: false
@@ -48,6 +49,7 @@ jobs:
             "17 */6 * * *") echo "job=forecast" >> "$GITHUB_OUTPUT" ;;
             "43 7 * * *")   echo "job=chirps-daily" >> "$GITHUB_OUTPUT" ;;
             "29 9 22 * *")  echo "job=chirps-monthly" >> "$GITHUB_OUTPUT" ;;
+            "47 4,10,16,22 * * *") echo "job=global" >> "$GITHUB_OUTPUT" ;;
             *)              echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Kör

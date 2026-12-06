@@ -195,3 +195,38 @@ def test_backoff_on_429(monkeypatch):
     monkeypatch.setattr(forecast.requests, "get", lambda url, params, timeout: seq.append(1) or responses.pop(0))
     monkeypatch.setattr(forecast.time, "sleep", lambda s: None)
     assert forecast._get_with_backoff({}).status_code == 200 and len(seq) == 2
+
+
+def test_global_pack_roundtrip():
+    import gzip
+
+    import numpy as np
+
+    from cloudmeter_workers import global_gfs as gg
+
+    class Msg:
+        def __init__(self, short, tol, level, values):
+            self.shortName, self.typeOfLevel, self.level, self.values = short, tol, level, values
+
+    lat = np.linspace(90, -90, gg.NY)[:, None] * np.ones((1, gg.NX))
+    lon0 = np.arange(gg.NX)[None, :] * np.ones((gg.NY, 1))  # 0..359 (GFS-ordning)
+    msgs = [
+        Msg("2t", "heightAboveGround", 2, 273.15 + lat / 3),
+        Msg("10u", "heightAboveGround", 10, np.where(lon0 == 0, 20.0, -5.0)),
+        Msg("prate", "surface", 0, np.full((gg.NY, gg.NX), 2.0 / 3600)),
+        Msg("prmsl", "meanSea", 0, np.full((gg.NY, gg.NX), 101300.0)),
+    ]
+    payload, missing = gg.pack_step(msgs)
+    raw = gzip.decompress(payload)
+    assert len(raw) == len(gg.VARS) * gg.NX * gg.NY
+    assert "tcc" in missing and "t2m" not in missing
+    size = gg.NX * gg.NY
+    idx = {v.key: i for i, v in enumerate(gg.VARS)}
+    t2m = gg.decode(raw[idx["t2m"] * size : (idx["t2m"] + 1) * size], gg.VARS[idx["t2m"]])
+    assert abs(t2m[0, 0] - 30) < 0.5 and abs(t2m[90, 0]) < 0.5
+    u10 = gg.decode(raw[idx["u10"] * size : (idx["u10"] + 1) * size], gg.VARS[idx["u10"]])
+    assert abs(u10[45, 180] - 20) < 0.4  # GFS-kolumn 0 (0°) hamnar i kolumn 180
+    pr = gg.decode(raw[idx["prate"] * size : (idx["prate"] + 1) * size], gg.VARS[idx["prate"]])
+    assert abs(pr[10, 10] - 2.0) < 0.15
+    mslp = gg.decode(raw[idx["mslp"] * size : (idx["mslp"] + 1) * size], gg.VARS[idx["mslp"]])
+    assert abs(mslp[0, 0] - 1013) < 0.5
