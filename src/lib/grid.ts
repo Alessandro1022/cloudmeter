@@ -2,6 +2,8 @@ import grid from "./grid.json";
 
 export type GridCell = { id: number; lat: number; lon: number; land_frac: number };
 
+export const isLand = (c: GridCell) => c.land_frac >= 0.3;
+
 export const GRID_SIZE: number = grid.size_deg;
 export const GRID_CELLS: GridCell[] = grid.cells;
 

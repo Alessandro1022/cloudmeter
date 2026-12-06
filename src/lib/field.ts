@@ -1,5 +1,5 @@
 /**
- * Gör om cellvärden (0,5°-rutnät) till ett kontinuerligt fält som kan interpoleras var som helst,
+ * Gör om cellvärden (rutnätet) till ett kontinuerligt fält som kan interpoleras var som helst,
  * för mjuka färgfält, animerade moln och vindpartiklar.
  */
 import { GRID_CELLS, GRID_SIZE } from "./grid";

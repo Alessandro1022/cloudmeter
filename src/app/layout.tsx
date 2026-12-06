@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "CloudMeter",
-  description: "Moln, regn och seedbarhet över Afrikas horn",
+  description: "Moln, vind, regn och seedbarhet över Afrikas horn",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

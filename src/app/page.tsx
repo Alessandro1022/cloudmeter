@@ -15,9 +15,9 @@ export default async function Home() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold">Seedbarhet och regn – Somalia</h1>
+        <h1 className="text-xl font-semibold">Seedbarhet och regn – Afrikas horn</h1>
         <p className="text-sm text-slate-600">
-          Rutnät 0,5° (~55 km). Över 40 variabler från GFS (vind, temperatur, fukt, moln, instabilitet) på fyra
+          Somalia, Etiopien, Kenya, Djibouti, Eritrea och omgivande hav, rutnät 1° (~110 km). Över 40 variabler från GFS (vind, temperatur, fukt, moln, instabilitet) på fyra
           tryckhöjder, härledda mått för seedning och regn från CHIRPS.
         </p>
       </div>

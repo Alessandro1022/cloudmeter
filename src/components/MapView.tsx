@@ -17,6 +17,8 @@ type Props = {
   smooth?: boolean;
   /** Visa rutnätets linjer. */
   showGrid?: boolean;
+  /** Klipp färgfältet efter land (för data som bara finns över land, t.ex. CHIRPS-regn). */
+  clipToLand?: boolean;
   /** Molntäcke 0–100 per cell → animerade moln. */
   clouds?: Record<number, number> | null;
   /** Vind per cell [u, v] i m/s → animerade vindpartiklar. */
@@ -42,8 +44,8 @@ const BASEMAP: maplibregl.StyleSpecification = {
   layers: [{ id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-opacity": 0.85 } }],
 };
 
-// Rasterupplösning för färgfält och moln: 0,05° per pixel.
-const RES = 0.05;
+// Rasterupplösning för färgfält och moln: 0,08° per pixel.
+const RES = 0.08;
 const W = Math.round((BBOX.east - BBOX.west) / RES);
 const H = Math.round((BBOX.north - BBOX.south) / RES);
 const CORNERS: [[number, number], [number, number], [number, number], [number, number]] = [
@@ -72,10 +74,10 @@ function makeCanvas() {
   return c;
 }
 
-/** Somalias kontur som Path2D i rasterns pixelkoordinater (för att klippa bort hav). */
+/** Landkonturer som Path2D i rasterns pixelkoordinater (för att klippa bort hav). */
 async function loadMask(): Promise<Path2D | null> {
   try {
-    const gj = await fetch("/somalia.geojson").then((r) => r.json());
+    const gj = await fetch("/region.geojson").then((r) => r.json());
     const path = new Path2D();
     for (const f of gj.features) {
       const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
@@ -102,6 +104,7 @@ export default function MapView({
   stops = [[0, "#eef"], [1, "#00f"]],
   smooth = false,
   showGrid = true,
+  clipToLand = false,
   clouds = null,
   wind = null,
   highlight = [],
@@ -130,8 +133,8 @@ export default function MapView({
     const m = new maplibregl.Map({
       container: container.current,
       style: BASEMAP,
-      center: [46.2, 5.5],
-      zoom: 4.6,
+      center: [42.5, 6.5],
+      zoom: 3.9,
       attributionControl: { compact: true },
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -141,14 +144,23 @@ export default function MapView({
 
     m.on("load", () => {
       m.addSource("grid", { type: "geojson", data: gridGeoJSON(), promoteId: "id" });
-      m.addSource("somalia", { type: "geojson", data: "/somalia.geojson" });
+      m.addSource("region", { type: "geojson", data: "/region.geojson" });
       m.addSource("heat", { type: "canvas", canvas: heatCanvas.current!, coordinates: CORNERS, animate: true });
       m.addSource("clouds", { type: "canvas", canvas: cloudCanvas.current!, coordinates: CORNERS, animate: true });
       m.addLayer({ id: "heat", type: "raster", source: "heat", paint: { "raster-opacity": 0.78, "raster-resampling": "linear", "raster-fade-duration": 0 } });
       m.addLayer({ id: "grid-fill", type: "fill", source: "grid", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.65 } });
       m.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": "#64748b", "line-width": 0.6, "line-opacity": 0.45 } });
       m.addLayer({ id: "clouds", type: "raster", source: "clouds", paint: { "raster-opacity": 1, "raster-resampling": "linear", "raster-fade-duration": 0 } });
-      m.addLayer({ id: "somalia-line", type: "line", source: "somalia", paint: { "line-color": "#0f172a", "line-width": 1.6 } });
+      m.addLayer({
+        id: "region-line",
+        type: "line",
+        source: "region",
+        paint: {
+          "line-color": ["case", ["get", "focus"], "#0f172a", "#475569"],
+          "line-width": ["case", ["get", "focus"], 1.3, 0.7],
+          "line-opacity": ["case", ["get", "focus"], 0.9, 0.6],
+        },
+      });
       m.addLayer({ id: "grid-highlight-fill", type: "fill", source: "grid", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.35 } });
       m.addLayer({ id: "grid-highlight", type: "line", source: "grid", paint: { "line-color": "rgba(0,0,0,0)", "line-width": 2.5 } });
       m.addLayer({
@@ -227,13 +239,13 @@ export default function MapView({
     const draw = () => {
       ctx.clearRect(0, 0, W, H);
       ctx.save();
-      if (mask.current) ctx.clip(mask.current);
+      if (clipToLand && mask.current) ctx.clip(mask.current);
       ctx.drawImage(tmp, 0, 0);
       ctx.restore();
     };
     draw();
-    if (!mask.current) setTimeout(draw, 500); // masken laddas asynkront första gången
-  }, [ready, values, stops, smooth]);
+    if (clipToLand && !mask.current) setTimeout(draw, 500); // masken laddas asynkront första gången
+  }, [ready, values, stops, smooth, clipToLand]);
 
   // Molnandel per pixel + vindfält för animationerna.
   useEffect(() => {
@@ -291,7 +303,7 @@ export default function MapView({
     let oy = 0;
 
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const COUNT = reduce ? 0 : 900;
+    const COUNT = reduce ? 0 : 1600;
     type P = { lon: number; lat: number; age: number; max: number };
     const spawn = (p: P) => {
       for (let tries = 0; tries < 20; tries++) {
@@ -333,8 +345,8 @@ export default function MapView({
       if (frac && now - lastCloud > 50 && !reduce) {
         lastCloud = now;
         const [du, dv] = drift.current;
-        ox -= (du * 1.2 + 0.6) * dt * 6; // pixlar per sekund ≈ vindstyrka
-        oy += dv * 1.2 * dt * 6;
+        ox -= (du * 1.2 + 0.6) * dt * 4; // pixlar per sekund ≈ vindstyrka
+        oy += dv * 1.2 * dt * 4;
         const breathe = 0.06 * Math.sin(now / 2400);
         const d = cloudImg.data;
         for (let y = 0; y < H; y++) {
@@ -361,10 +373,7 @@ export default function MapView({
         }
         tctx.putImageData(cloudImg, 0, 0);
         cctx.clearRect(0, 0, W, H);
-        cctx.save();
-        if (mask.current) cctx.clip(mask.current);
         cctx.drawImage(tmp, 0, 0);
-        cctx.restore();
       }
 
       // Vindpartiklar

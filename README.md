@@ -5,7 +5,7 @@ slumpade kontrolltillfällen, och utvärdering av målområde mot kontrollområd
 
 - **Webb:** Next.js 15 (App Router) + TypeScript + Tailwind, MapLibre-karta, Supabase (auth + databas), Grok (xAI) för AI-förklaringar.
 - **Workers:** Python som körs i GitHub Actions (ingen egen server). Hämtar prognos från Open-Meteo och regn från CHIRPS och skriver till Supabase.
-- **Rutnät:** 231 celler à 0,5° (~55 km) över Somalia inkl. Somaliland, från Natural Earth.
+- **Rutnät:** 437 celler à 1° (~110 km) över hela Afrikas horn, 33–52°Ö och 5°S–18°N, inklusive hav (landandel per cell från Natural Earth). Uppdragsförslag görs bara för celler med minst 30 % land.
 
 ## Kom igång (allt via webben)
 

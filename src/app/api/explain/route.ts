@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cellLabel } from "@/lib/grid";
+import { GRID_CELLS, cellLabel } from "@/lib/grid";
 import { PROFILE_LEVELS, VARIABLES, fmt } from "@/lib/variables";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const prompt = `Du är meteorolog och rådgivare för ett molnsåddsprojekt (hygroskopisk seedning med drönare) i Somalia.
+  const prompt = `Du är meteorolog och rådgivare för ett molnsåddsprojekt (hygroskopisk seedning med drönare) på Afrikas horn.
 Gör en bedömning på svenska av om det är värt att seeda i ${cellLabel(cellId)} vid ${validTime} UTC.
 Struktur: 1) Slutsats i en mening (seeda / avvakta / inte seeda). 2) De 3–4 viktigaste faktorerna för och emot, med värden.
 3) Risker för flygning (byvind, sikt, åska). 4) Osäkerheter. Max 180 ord.
@@ -35,6 +35,7 @@ Var ärlig: effekten av hygroskopisk seedning är omdiskuterad och liten i marit
 
 Seedbarhetspoäng (regelmotor): ${seed.score}/100
 Regelmotorns skäl: ${(seed.reasons as string[]).join("; ")}
+Rutans landandel: ${Math.round((GRID_CELLS.find((c) => c.id === cellId)?.land_frac ?? 0) * 100)} % (seedning görs bara över land).
 Regn senaste 30 dagarna (CHIRPS): ${rain30 ? `${Math.round(rain30.mm)} mm` : "okänt"}
 
 Prognos (GFS):

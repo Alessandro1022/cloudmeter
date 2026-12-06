@@ -46,6 +46,7 @@ class Cell:
     lat: float
     lon: float
     size: float
+    land_frac: float = 1.0
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
@@ -56,4 +57,4 @@ class Cell:
 def load_grid() -> list[Cell]:
     raw = json.loads((DATA_DIR / "grid.json").read_text())
     size = float(raw["size_deg"])
-    return [Cell(int(c["id"]), float(c["lat"]), float(c["lon"]), size) for c in raw["cells"]]
+    return [Cell(int(c["id"]), float(c["lat"]), float(c["lon"]), size, float(c.get("land_frac", 1))) for c in raw["cells"]]

@@ -196,6 +196,7 @@ export default function Dashboard() {
             values={values}
             stops={def.stops}
             smooth={smooth}
+            clipToLand={varKey === "rain30"}
             showGrid={!smooth}
             clouds={clouds}
             wind={windLevel === "none" ? null : wind}

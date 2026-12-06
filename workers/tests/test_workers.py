@@ -29,8 +29,9 @@ def make_tif(value_fn, nodata=-9999.0) -> bytes:
 
 def test_grid_loads():
     cells = config.load_grid()
-    assert len(cells) > 200
-    assert all(-2 < c.lat < 12.5 and 40.5 < c.lon < 52 for c in cells)
+    assert len(cells) == 437
+    assert all(-5 < c.lat < 18 and 33 < c.lon < 52 for c in cells)
+    assert sum(c.land_frac >= 0.3 for c in cells) > 250
 
 
 def test_cell_means_constant_and_nodata():

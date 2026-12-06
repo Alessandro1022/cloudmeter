@@ -27,7 +27,8 @@ def cmd_forecast(_: argparse.Namespace) -> None:
             ({**s, "computed_at": now} for s in scored),
             on_conflict="cell_id,valid_time",
         )
-        future = [s for s in scored if s["valid_time"] >= now[:16]]
+        land = {c.id for c in cells if c.land_frac >= 0.3}  # seedning bara över land
+        future = [s for s in scored if s["valid_time"] >= now[:16] and s["cell_id"] in land]
         missions = seedability.propose_missions(
             future, config.MISSION_MIN_SCORE, config.MISSION_MAX_PER_RUN, config.CONTROL_FRACTION
         )
