@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CellPanel from "./CellPanel";
 import { createClient } from "@/lib/supabase/client";
+import { windUV } from "@/lib/field";
 import { GROUPS, RAIN30_VAR, VAR_BY_KEY, VARIABLES, WIND_LEVELS, fmt, type ColorStop } from "@/lib/variables";
 
 const MapView = dynamic(() => import("./MapView"), {
@@ -28,6 +29,10 @@ export default function Dashboard() {
   const [rain, setRain] = useState<RainRow[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [smooth, setSmooth] = useState(true);
+  const [showClouds, setShowClouds] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const cache = useRef(new Map<string, Snapshot[]>());
 
   useEffect(() => {
     (async () => {
@@ -47,16 +52,35 @@ export default function Dashboard() {
   useEffect(() => {
     if (!time) return;
     let cancelled = false;
+    const cached = cache.current.get(time);
+    if (cached) {
+      setSnapshot(cached);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     supabase.rpc("forecast_snapshot", { p_time: time }).then(({ data }) => {
+      const snap = (data ?? []) as Snapshot[];
+      cache.current.set(time, snap);
       if (cancelled) return;
-      setSnapshot((data ?? []) as Snapshot[]);
+      setSnapshot(snap);
       setLoading(false);
     });
     return () => {
       cancelled = true;
     };
   }, [supabase, time]);
+
+  // Uppspelning: tre timmar per steg. Nästa tidpunkt förladdas.
+  useEffect(() => {
+    if (!playing || times.length === 0) return;
+    const next = times.at((timeIdx + 3) % times.length);
+    if (next && !cache.current.has(next)) {
+      supabase.rpc("forecast_snapshot", { p_time: next }).then(({ data }) => cache.current.set(next, (data ?? []) as Snapshot[]));
+    }
+    const id = setTimeout(() => setTimeIdx((i) => (i + 3 >= times.length ? 0 : i + 3)), 1400);
+    return () => clearTimeout(id);
+  }, [playing, timeIdx, times, supabase]);
 
   const def = varKey === "rain30" ? RAIN30_VAR : VAR_BY_KEY[varKey];
 
@@ -68,15 +92,29 @@ export default function Dashboard() {
     return out;
   }, [varKey, snapshot, rain]);
 
-  const arrows = useMemo(() => {
+  const wind = useMemo(() => {
     const lvl = WIND_LEVELS.find((w) => w.key === windLevel);
-    if (!lvl) return [];
-    return snapshot.flatMap((s) => {
+    if (!lvl || snapshot.length === 0) return null;
+    const out: Record<number, [number, number]> = {};
+    for (const s of snapshot) {
       const dir = s.vars[lvl.dir];
       const speed = s.vars[lvl.speed];
-      return typeof dir === "number" && typeof speed === "number" ? [{ id: s.cell_id, dir, speed }] : [];
-    });
+      if (typeof dir === "number" && typeof speed === "number") out[s.cell_id] = windUV(speed, dir);
+    }
+    return out;
   }, [snapshot, windLevel]);
+
+  const clouds = useMemo(() => {
+    if (!showClouds || snapshot.length === 0) return null;
+    const out: Record<number, number> = {};
+    for (const s of snapshot) {
+      const low = s.vars.cloud_cover_low ?? 0;
+      const mid = s.vars.cloud_cover_mid ?? 0;
+      const high = s.vars.cloud_cover_high ?? 0;
+      out[s.cell_id] = Math.min(100, Math.max(low, mid, high * 0.6));
+    }
+    return out;
+  }, [snapshot, showClouds]);
 
   const stats = useMemo(() => {
     const vals = Object.values(values);
@@ -111,10 +149,10 @@ export default function Dashboard() {
             ))}
           </select>
           <select value={windLevel} onChange={(e) => setWindLevel(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
-            <option value="none">Inga vindpilar</option>
+            <option value="none">Ingen vindanimation</option>
             {WIND_LEVELS.map((w) => (
               <option key={w.key} value={w.key}>
-                Vindpilar: {w.label}
+                Vind: {w.label}
               </option>
             ))}
           </select>
@@ -124,6 +162,12 @@ export default function Dashboard() {
           <div className="rounded-md bg-white px-3 py-2 ring-1 ring-slate-200">
             <div className="flex items-center justify-between text-sm">
               <button onClick={() => setTimeIdx(Math.max(0, timeIdx - 3))} className="px-2 text-slate-600" aria-label="Bakåt">◀</button>
+              <button
+                onClick={() => setPlaying(!playing)}
+                className={`rounded-full px-3 py-0.5 text-xs ${playing ? "bg-sky-800 text-white" : "bg-slate-100 text-slate-700"}`}
+              >
+                {playing ? "❚❚ Paus" : "▶ Spela"}
+              </button>
               <span className="font-medium">{time ? fmtTime(time) : "Ingen prognos ännu"}</span>
               <button onClick={() => setTimeIdx(Math.min(times.length - 1, timeIdx + 3))} className="px-2 text-slate-600" aria-label="Framåt">▶</button>
             </div>
@@ -138,11 +182,23 @@ export default function Dashboard() {
           </div>
         )}
 
+        <div className="flex flex-wrap gap-3 text-sm text-slate-700">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={smooth} onChange={(e) => setSmooth(e.target.checked)} /> Mjukt färgfält
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={showClouds} onChange={(e) => setShowClouds(e.target.checked)} /> Animerade moln
+          </label>
+        </div>
+
         <div className="relative">
           <MapView
             values={values}
             stops={def.stops}
-            arrows={windLevel === "none" ? [] : arrows}
+            smooth={smooth}
+            showGrid={!smooth}
+            clouds={clouds}
+            wind={windLevel === "none" ? null : wind}
             selectedId={selected}
             onCellClick={setSelected}
           />
